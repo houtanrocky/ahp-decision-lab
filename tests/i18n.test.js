@@ -59,7 +59,7 @@ test('message interpolation replaces named values without changing unmatched tok
   const persian = readJson('locales/fa.json');
   assert.equal(I18n.interpolate(english['setup.complete'], {
     options: '2', criteria: '3', comparisons: '12',
-  }), '2 options · 3 criteria · 12 pairwise judgments');
+  }), '2 options · 3 criteria · 12 comparisons');
   assert.equal(I18n.interpolate(persian['options.remove'], { name: 'گزینهٔ الف' }), 'حذف گزینهٔ الف');
   assert.equal(I18n.interpolate('Value: {known}; missing: {unknown}', { known: '7' }), 'Value: 7; missing: {unknown}');
 });

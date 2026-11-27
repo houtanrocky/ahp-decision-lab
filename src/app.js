@@ -13,7 +13,7 @@
   const LEGACY_STORAGE_KEY = 'tmu-ahp-decision-lab-v1';
   const LANGUAGE_KEY = 'ahp-decision-lab-language-v1';
   const MAX_ITEMS = DecisionModel.MAX_ITEMS;
-  const COLORS = ['#0c908a', '#507fae', '#c29252', '#ae6aa9', '#839b5e', '#cf6b54', '#557d68', '#8c78b2', '#b17c47', '#497e91'];
+  const COLORS = ['#366684', '#357765', '#a86835', '#93608a', '#6b7938', '#b65451', '#5a739b', '#795ea1', '#976f3a', '#32808b'];
   const $ = id => document.getElementById(id);
   const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -58,6 +58,7 @@
   let scores = [];
   let toastTimer = null;
   let idCounter = 0;
+  let chartWidth = 0;
 
   function saveModel() {
     try {
@@ -87,18 +88,21 @@
     $('options-list').innerHTML = model.alternatives.map((option, index) => `
       <div class="definition-row">
         <label class="visually-hidden" for="option-${escapeHTML(option.id)}">${escapeHTML(t('options.nameLabel', { number: format(index + 1, 0) }))}</label>
-        <input id="option-${escapeHTML(option.id)}" data-item-name="option" data-id="${escapeHTML(option.id)}" maxlength="100" value="${escapeHTML(option.name)}" placeholder="${escapeHTML(t('options.namePlaceholder', { number: format(index + 1, 0) }))}" />
+        <input id="option-${escapeHTML(option.id)}" data-item-name="option" data-id="${escapeHTML(option.id)}" dir="auto" maxlength="100" value="${escapeHTML(option.name)}" placeholder="${escapeHTML(t('options.namePlaceholder', { number: format(index + 1, 0) }))}" />
         <button class="remove-item" type="button" data-remove="option" data-id="${escapeHTML(option.id)}" aria-label="${escapeHTML(t('options.remove', { name: nameOf(option) }))}">${escapeHTML(t('action.remove'))}</button>
       </div>`).join('');
     $('criteria-list').innerHTML = model.criteria.map((criterion, index) => `
       <div class="definition-row">
         <label class="visually-hidden" for="criterion-${escapeHTML(criterion.id)}">${escapeHTML(t('criteria.nameLabel', { number: format(index + 1, 0) }))}</label>
-        <input id="criterion-${escapeHTML(criterion.id)}" data-item-name="criterion" data-id="${escapeHTML(criterion.id)}" maxlength="100" value="${escapeHTML(criterion.name)}" placeholder="${escapeHTML(t('criteria.namePlaceholder', { number: format(index + 1, 0) }))}" />
+        <input id="criterion-${escapeHTML(criterion.id)}" data-item-name="criterion" data-id="${escapeHTML(criterion.id)}" dir="auto" maxlength="100" value="${escapeHTML(criterion.name)}" placeholder="${escapeHTML(t('criteria.namePlaceholder', { number: format(index + 1, 0) }))}" />
         <button class="remove-item" type="button" data-remove="criterion" data-id="${escapeHTML(criterion.id)}" aria-label="${escapeHTML(t('criteria.remove', { name: nameOf(criterion) }))}">${escapeHTML(t('action.remove'))}</button>
       </div>`).join('');
 
     $('add-option').disabled = model.alternatives.length >= MAX_ITEMS;
     $('add-criterion').disabled = model.criteria.length >= MAX_ITEMS;
+    $('options-empty').classList.toggle('hidden', model.alternatives.length > 0);
+    $('criteria-empty').classList.toggle('hidden', model.criteria.length > 0);
+    $('reset-all').disabled = model.alternatives.length === 0 && model.criteria.length === 0;
     const ready = model.alternatives.length >= 2 && model.criteria.length >= 2;
     $('workspace').classList.toggle('hidden', !ready);
     $('setup-hint').textContent = ready
@@ -107,10 +111,7 @@
         criteria: format(model.criteria.length, 0),
         comparisons: format(comparisonCount(), 0),
       })
-      : t('setup.incomplete', {
-        options: format(model.alternatives.length, 0),
-        criteria: format(model.criteria.length, 0),
-      });
+      : t('setup.incomplete');
   }
 
   function comparisonCount() {
@@ -156,6 +157,8 @@
     const criteriaLevel = comparisonLevel === 'criteria';
     $('type-criteria').classList.toggle('active', criteriaLevel);
     $('type-alternatives').classList.toggle('active', !criteriaLevel);
+    $('type-criteria').setAttribute('aria-pressed', criteriaLevel);
+    $('type-alternatives').setAttribute('aria-pressed', !criteriaLevel);
     $('criterion-picker').classList.toggle('hidden', criteriaLevel);
     $('criterion-select').innerHTML = model.criteria.map(criterion => `<option value="${escapeHTML(criterion.id)}" ${criterion.id === activeCriterion ? 'selected' : ''}>${escapeHTML(nameOf(criterion))}</option>`).join('');
     const { items, pairs, scope } = comparisonConfig();
@@ -165,10 +168,24 @@
         const key = `${left}-${right}`;
         const noteId = JSON.stringify([items[left].id, items[right].id]);
         const noteKey = `${scope}/${noteId}`;
-        html += `<div class="pair-row"><div class="pair-head"><span class="pair-label">${escapeHTML(nameOf(items[left]))}</span><div class="pair-control"><select aria-label="${escapeHTML(t('judgments.pairLabel', { left: nameOf(items[left]), right: nameOf(items[right]) }))}" data-pair="${key}" data-scope="${escapeHTML(scope)}">${comparisonOptions(pairs[key])}</select><small>${escapeHTML(t('judgments.leftRight'))}</small></div><span class="pair-label right">${escapeHTML(nameOf(items[right]))}</span></div><input type="text" class="comparison-note" data-note="${escapeHTML(noteId)}" data-scope="${escapeHTML(scope)}" maxlength="300" value="${escapeHTML(model.judgmentNotes[noteKey] || '')}" placeholder="${escapeHTML(t('judgments.notePlaceholder'))}" aria-label="${escapeHTML(t('judgments.noteLabel', { left: nameOf(items[left]), right: nameOf(items[right]) }))}" /></div>`;
+        const names = { left: nameOf(items[left]), right: nameOf(items[right]) };
+        html += `<div class="pair-row">
+          <div class="pair-head">
+            <bdi class="pair-label">${escapeHTML(names.left)}</bdi>
+            <span aria-hidden="true">${escapeHTML(t('judgments.versus'))}</span>
+            <bdi class="pair-label">${escapeHTML(names.right)}</bdi>
+          </div>
+          <select aria-label="${escapeHTML(t('judgments.pairLabel', names))}" data-pair="${key}" data-scope="${escapeHTML(scope)}">${comparisonOptions(pairs[key])}</select>
+          <input type="text" class="comparison-note" data-note="${escapeHTML(noteId)}" data-scope="${escapeHTML(scope)}" dir="auto" maxlength="300" value="${escapeHTML(model.judgmentNotes[noteKey] || '')}" placeholder="${escapeHTML(t('judgments.notePlaceholder'))}" aria-label="${escapeHTML(t('judgments.noteLabel', names))}" />
+        </div>`;
       }
     }
     $('pair-list').innerHTML = html || `<p class="muted">${escapeHTML(t('judgments.noComparisons'))}</p>`;
+    renderComparisonMatrix();
+  }
+
+  function renderComparisonMatrix() {
+    const { items, pairs } = comparisonConfig();
     $('editable-matrix').innerHTML = matrixTable(Engine.toMatrix(items.length, pairs), items);
   }
 
@@ -198,10 +215,12 @@
     $('criterion-cr').textContent = t('results.consistency', { value: percent(result.criteria.CR, 2) });
     $('criterion-cr').className = result.criteria.acceptable ? 'ok' : 'warn';
     $('mode-label').textContent = t(scenarioEnabled ? 'results.scenarioShares' : 'results.shares');
+    let rank = 1;
     $('ranking').innerHTML = ranking.map((entry, order) => {
+      if (order > 0 && Math.abs(entry.score - ranking[order - 1].score) > 1e-12) rank = order + 1;
       const option = model.alternatives[entry.index];
       const color = COLORS[entry.index % COLORS.length];
-      return `<div><div class="rank-head"><span class="rank-id">${format(order + 1, 0)}</span><div><div class="rank-name">${escapeHTML(nameOf(option))}</div></div><div class="rank-percent">${percent(entry.score)}</div></div><div class="rank-trackline"><div class="rank-fill" style="background:${color};width:${100 * entry.score}%"></div></div></div>`;
+      return `<div><div class="rank-head"><span class="rank-id">${format(rank, 0)}</span><bdi class="rank-name">${escapeHTML(nameOf(option))}</bdi><bdi class="rank-percent">${percent(entry.score)}</bdi></div><div class="rank-trackline"><div class="rank-fill" style="background:${color};width:${100 * entry.score}%"></div></div></div>`;
     }).join('');
     const weights = scenarioWeights();
     const header = `<tr><th>${escapeHTML(t('results.criterionWeight'))}</th>${model.alternatives.map(option => `<th>${escapeHTML(nameOf(option))}</th>`).join('')}</tr>`;
@@ -210,6 +229,7 @@
     $('contributions').innerHTML = `<table class="contribution-table"><thead>${header}</thead><tbody>${rows}${totals}</tbody></table>`;
     $('consistency').innerHTML = [{ name: t('audit.criteriaLabel'), analysis: result.criteria }, ...model.criteria.map((criterion, index) => ({ name: nameOf(criterion), analysis: result.locals[index] }))]
       .map(entry => `<div class="consistency-row"><span>${escapeHTML(entry.name)}</span><strong class="${entry.analysis.acceptable ? 'ok' : 'warn'}">${percent(entry.analysis.CR, 2)} ${entry.analysis.acceptable ? '✓' : escapeHTML(t('results.review'))}</strong></div>`).join('');
+    $('consistency-warning').classList.toggle('hidden', result.criteria.acceptable && result.locals.every(local => local.acceptable));
     $('result-caveat').textContent = scenarioEnabled
       ? t('results.scenarioCaveat')
       : t('results.caveat');
@@ -226,29 +246,31 @@
     $('scenario-percent').textContent = percent(scenarioPercent / 100, 0);
     $('scenario-toggle').checked = scenarioEnabled;
     const samples = Engine.sensitivity(result, index, 100);
-    const width = 900, height = 274, left = 55, right = 24, top = 18, bottom = 39;
+    chartWidth = $('sensitivity-chart').clientWidth;
+    const width = chartWidth || 900;
+    const height = width < 500 ? 200 : 255;
+    const left = 50, right = 24, top = 18, bottom = 26;
     const plotWidth = width - left - right, plotHeight = height - top - bottom;
     const x = value => left + plotWidth * value;
     const y = value => top + plotHeight * (1 - value);
-    let svg = `<svg role="img" aria-label="${escapeHTML(t('scenario.chartLabel'))}" direction="${I18n.direction}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">`;
+    let svg = `<svg role="img" aria-label="${escapeHTML(t('scenario.chartLabel'))}" direction="ltr" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">`;
     for (let value = 0; value <= 1.00001; value += 0.2) {
-      svg += `<line x1="${left}" y1="${y(value)}" x2="${width - right}" y2="${y(value)}" stroke="#e7eef2"/><text x="${left - 10}" y="${y(value) + 4}" text-anchor="end" font-size="11" fill="#8194a2">${percent(value, 0)}</text>`;
+      svg += `<line x1="${left}" y1="${y(value)}" x2="${width - right}" y2="${y(value)}" stroke="#d8e0e7"/><text x="${left - 8}" y="${y(value) + 4}" text-anchor="end" font-size="12" fill="#506172">${percent(value, 0)}</text>`;
     }
     for (let value = 0; value <= 1.0001; value += 0.25) {
-      svg += `<line x1="${x(value)}" y1="${top}" x2="${x(value)}" y2="${height - bottom}" stroke="#f0f4f7"/><text x="${x(value)}" y="${height - 14}" text-anchor="middle" font-size="11" fill="#8194a2">${percent(value, 0)}</text>`;
+      svg += `<line x1="${x(value)}" y1="${top}" x2="${x(value)}" y2="${height - bottom}" stroke="#edf1f4"/><text x="${x(value)}" y="${height - 8}" text-anchor="middle" font-size="12" fill="#506172">${percent(value, 0)}</text>`;
     }
     model.alternatives.forEach((option, optionIndex) => {
-      const path = samples.map((sample, sampleIndex) => `${sampleIndex ? 'L' : 'M'} ${format(x(sample.weight), 2)} ${format(y(sample.scores[optionIndex]), 2)}`).join(' ');
+      const path = samples.map((sample, sampleIndex) => `${sampleIndex ? 'L' : 'M'} ${x(sample.weight).toFixed(2)} ${y(sample.scores[optionIndex]).toFixed(2)}`).join(' ');
       svg += `<path d="${path}" fill="none" stroke="${COLORS[optionIndex % COLORS.length]}" stroke-width="3" stroke-linejoin="round"/>`;
     });
-    svg += `<line x1="${x(baseWeight)}" y1="${top}" x2="${x(baseWeight)}" y2="${height - bottom}" stroke="#8f9eb0" stroke-dasharray="5 5"/><text x="${Math.min(width - 110, x(baseWeight) + 6)}" y="${top + 11}" font-size="10" fill="#657789">${escapeHTML(t('scenario.baseLabel', { value: percent(baseWeight, 0) }))}</text>`;
-    if (scenarioEnabled) {
-      model.alternatives.forEach((option, optionIndex) => {
-        svg += `<circle cx="${x(scenarioPercent / 100)}" cy="${y(scores[optionIndex])}" r="5" fill="${COLORS[optionIndex % COLORS.length]}" stroke="white" stroke-width="2"/>`;
-      });
-    }
-    svg += `<text x="${left + plotWidth / 2}" y="${height - 2}" font-size="11" fill="#6a7e8c" text-anchor="middle">${escapeHTML(t('scenario.axisLabel', { name: nameOf(criterion) }))}</text></svg>`;
-    $('sensitivity-chart').innerHTML = svg;
+    svg += `<line x1="${x(baseWeight)}" y1="${top}" x2="${x(baseWeight)}" y2="${height - bottom}" stroke="#77899a" stroke-dasharray="5 5"/><text x="${Math.min(width - 70, x(baseWeight) + 5)}" y="${top - 4}" font-size="12" fill="#506172">${escapeHTML(t('scenario.baseLabel', { value: percent(baseWeight, 0) }))}</text>`;
+    const preview = samples[scenarioPercent];
+    preview.scores.forEach((score, optionIndex) => {
+      svg += `<circle cx="${x(preview.weight)}" cy="${y(score)}" r="5" fill="${COLORS[optionIndex % COLORS.length]}" stroke="white" stroke-width="2"/>`;
+    });
+    $('sensitivity-chart').innerHTML = svg + '</svg>';
+    $('chart-axis-label').textContent = t('scenario.axisLabel', { name: nameOf(criterion) });
     $('chart-legend').innerHTML = model.alternatives.map((option, index) => `<span><i class="legend-color" style="background:${COLORS[index % COLORS.length]}"></i>${escapeHTML(nameOf(option))}</span>`).join('');
     const changes = [];
     for (let index = 1; index < samples.length; index += 1) {
@@ -261,7 +283,6 @@
   }
 
   function renderAudit() {
-    $('audit-method').textContent = t(method === 'eigen' ? 'results.eigen' : 'results.rgmm');
     $('audit-summary').innerHTML = `<div class="audit-summary-line"><span><b>${escapeHTML(t('audit.solver'))}</b> ${escapeHTML(t(method === 'eigen' ? 'audit.powerIteration' : 'audit.rowGeometricMean'))}</span><span><b>${escapeHTML(t('audit.criteriaLambda'))}</b> ${format(result.criteria.lambdaMax, 6)}</span><span><b>${escapeHTML(t('audit.ci'))}</b> ${format(result.criteria.CI, 6)}</span><span><b>${escapeHTML(t('audit.ri'))}</b> ${format(result.criteria.RI, 2)}</span><span><b>${escapeHTML(t('audit.cr'))}</b> ${percent(result.criteria.CR, 3)}</span></div>`;
     const groups = [
       { title: t('audit.criteriaComparisons'), items: model.criteria, pairs: model.criteriaPairs, analysis: result.criteria },
@@ -287,9 +308,10 @@
     }).join('');
   }
 
-  function renderAnalysis() {
+  function renderAnalysis(refreshPairs = true) {
     calculate();
-    renderPairs();
+    if (refreshPairs) renderPairs();
+    else renderComparisonMatrix();
     renderRanking();
     renderSensitivity();
     renderAudit();
@@ -366,34 +388,43 @@
     $('criteria-list').lastElementChild?.querySelector('input')?.focus();
   });
 
-  $('options-list').addEventListener('input', event => {
-    const input = event.target.closest('[data-item-name="option"]');
-    if (!input) return;
-    DecisionModel.renameItem(model.alternatives, input.dataset.id, input.value);
-    saveModel();
-  });
-  $('options-list').addEventListener('change', render);
-  $('criteria-list').addEventListener('input', event => {
-    const input = event.target.closest('[data-item-name="criterion"]');
-    if (!input) return;
-    DecisionModel.renameItem(model.criteria, input.dataset.id, input.value);
-    saveModel();
-  });
-  $('criteria-list').addEventListener('change', render);
+  document.querySelectorAll('.definition-list').forEach(list => {
+    list.addEventListener('input', event => {
+      const input = event.target.closest('[data-item-name]');
+      if (!input) return;
+      const isOption = input.dataset.itemName === 'option';
+      const items = isOption ? model.alternatives : model.criteria;
+      const item = DecisionModel.renameItem(items, input.dataset.id, input.value);
+      saveModel();
+      input.closest('.definition-row').querySelector('[data-remove]')
+        .setAttribute('aria-label', t(isOption ? 'options.remove' : 'criteria.remove', { name: nameOf(item) }));
+      if (!$('workspace').classList.contains('hidden')) {
+        renderPairs();
+        renderRanking();
+        renderSensitivity();
+        renderAudit();
+      }
+    });
 
-  document.querySelectorAll('.definition-list').forEach(list => list.addEventListener('click', event => {
-    const button = event.target.closest('[data-remove]');
-    if (!button) return;
-    if (button.dataset.remove === 'option') {
-      DecisionModel.removeOption(model, button.dataset.id);
-    } else {
-      DecisionModel.removeCriterion(model, button.dataset.id);
-      if (!model.criteria.some(item => item.id === activeCriterion)) activeCriterion = model.criteria[0]?.id ?? '';
-      if (!model.criteria.some(item => item.id === scenarioCriterion)) scenarioCriterion = model.criteria[0]?.id ?? '';
-      scenarioPercent = null;
-    }
-    updateAfterEdit();
-  }));
+    list.addEventListener('click', event => {
+      const button = event.target.closest('[data-remove]');
+      if (!button) return;
+      const kind = button.dataset.remove;
+      const row = button.closest('.definition-row');
+      const neighbor = row.nextElementSibling || row.previousElementSibling;
+      const nextId = neighbor?.querySelector('input').id;
+      if (kind === 'option') {
+        DecisionModel.removeOption(model, button.dataset.id);
+      } else {
+        DecisionModel.removeCriterion(model, button.dataset.id);
+        if (!model.criteria.some(item => item.id === activeCriterion)) activeCriterion = model.criteria[0]?.id ?? '';
+        if (!model.criteria.some(item => item.id === scenarioCriterion)) scenarioCriterion = model.criteria[0]?.id ?? '';
+        scenarioPercent = null;
+      }
+      updateAfterEdit();
+      ($(nextId) || $(`add-${kind}`)).focus();
+    });
+  });
 
   $('pair-list').addEventListener('change', event => {
     const target = event.target;
@@ -402,7 +433,7 @@
       if (target.dataset.scope === 'criteria') model.criteriaPairs[pair] = Number(target.value);
       else model.alternativePairs[target.dataset.scope][pair] = Number(target.value);
       saveModel();
-      renderAnalysis();
+      renderAnalysis(false);
     } else if (target.matches('input[data-note]')) {
       model.judgmentNotes[`${target.dataset.scope}/${target.dataset.note}`] = target.value;
       saveModel();
@@ -436,9 +467,16 @@
     renderRanking();
     renderSensitivity();
   });
+  new ResizeObserver(([entry]) => {
+    const width = Math.round(entry.contentRect.width);
+    if (width > 0 && width !== chartWidth) renderSensitivity();
+  }).observe($('sensitivity-chart'));
 
   document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
-    document.querySelectorAll('[data-tab]').forEach(tab => tab.classList.toggle('active', tab === button));
+    document.querySelectorAll('[data-tab]').forEach(tab => {
+      tab.classList.toggle('active', tab === button);
+      tab.setAttribute('aria-pressed', tab === button);
+    });
     document.querySelectorAll('.tab-content').forEach(content => content.classList.toggle('active', content.id === button.dataset.tab));
   }));
 
@@ -487,6 +525,7 @@
     }
   });
   $('reset-all').addEventListener('click', () => {
+    if (!window.confirm(t('setup.confirmClear'))) return;
     model = emptyModel();
     comparisonLevel = 'criteria';
     activeCriterion = '';
@@ -499,6 +538,7 @@
       console.warn(error);
     }
     render();
+    $('add-option').focus();
     showToast(t('message.workspaceCleared'));
   });
 

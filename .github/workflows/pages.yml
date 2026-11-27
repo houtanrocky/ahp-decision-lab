@@ -41,7 +41,7 @@ jobs:
       - name: Prepare static site
         run: |
           mkdir _site
-          cp index.html styles.css _site/
+          cp index.html styles.css favicon.svg _site/
           cp -r src _site/src
           cp -r locales _site/locales
           touch _site/.nojekyll
